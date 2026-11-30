@@ -1,0 +1,39 @@
+services:
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      args:
+        OFFLINE_BUILD: "false"
+    ports:
+      - "8000:8000"
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      IN_MEMORY_BROKER: "false"
+      TASK_SIMULATED_DELAY: "1.0"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      args:
+        OFFLINE_BUILD: "false"
+    command: ["taskiq", "worker", "app.worker.broker:broker", "app.worker.tasks"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      IN_MEMORY_BROKER: "false"
+      TASK_SIMULATED_DELAY: "1.0"
+    depends_on:
+      redis:
+        condition: service_healthy

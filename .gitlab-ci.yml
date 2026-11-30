@@ -1,0 +1,53 @@
+image: python:3.12-slim
+
+stages:
+  - quality
+  - test
+  - build
+
+variables:
+  UV_CACHE_DIR: "$CI_PROJECT_DIR/.uv-cache"
+
+cache:
+  paths:
+    - .uv-cache/
+
+before_script:
+  - pip install uv
+  - uv sync --all-groups
+
+lint_and_typecheck:
+  stage: quality
+  script:
+    - uv run ruff check src tests
+    - uv run ruff format --check src tests
+    - uv run mypy src --html-report reports/mypy-coverage --txt-report reports/mypy-coverage
+    - cat reports/mypy-coverage/index.txt
+  artifacts:
+    paths:
+      - reports/mypy-coverage/
+    expire_in: 1 week
+
+pytest_coverage:
+  stage: test
+  script:
+    - uv run pytest
+  coverage: '/TOTAL.*\s+(\d+%)$/'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+    paths:
+      - reports/coverage/
+    expire_in: 1 week
+
+docker_build:
+  stage: build
+  image: docker:27.3
+  services:
+    - docker:27.3-dind
+  before_script: []
+  script:
+    - docker build -t profinansy-calc-service:ci .
+
